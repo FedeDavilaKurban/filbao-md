@@ -46,11 +46,11 @@ mag_max = -20.8                   # absolute-magnitude cut
 # Correlation function binning
 min_sep_2d = 5.0
 max_sep_2d = 200.0
-bin_size_2d = 3.0
+bin_size_2d = 5.0
 
 # Pair counts are reused if their file exists; set True to recompute them
 force_recompute_full = False
-force_recompute_bin = False
+force_recompute_bin = True
 
 # Local density: rho_k = k / (4/3 pi r_k^3), r_k = distance to the k-th nearest neighbour, in the
 # column log_rho_<k> = log10 rho_k (computed below if a split uses it).  k = 10 as in the Baugh paper
@@ -67,7 +67,7 @@ split_vars = [
     {
         'col': 'dist_fil',
         'mode': 'quantiles',
-        'n_quantiles': 4
+        'n_quantiles': 3
     },
 ]
 # Earlier runs, for reference:
@@ -113,7 +113,7 @@ pk_kuse_frac = 0.6                # each fold level is used up to this fraction 
                                   # (384, 2, 0.6 -> measured to k = 2.9 h/Mpc)
 
 # Diagnostic plots
-make_plots = False                 # magnitude histogram, sample maps, xi(s, mu), xi_0, xi(s), ratio
+make_plots = True                 # magnitude histogram, sample maps, xi(s, mu), xi_0, xi(s), ratio
 plot_errors = True                # error bands on xi_0 and xi(s): the covariance of the BAO fit
                                   # (bao_fitting.gaussian_cov_pk), from the measured spectra
 
@@ -189,13 +189,17 @@ def make_samples(cat):
 
     # <bin_desc>: from the label; for a 1D quantile split, <split tag without _Q<n>>_Q<i> instead
     # (e.g. dist_fil_Q1), so the file names do not depend on the boundary values; for cumulative
-    # quantiles <col>_Q1, <col>_Q1-Q2, ... (the first is the same sample, and file, as the quantile Q1)
-    if len(split_vars) == 1 and split_vars[0]['mode'] == 'quantiles':
+    # quantiles <col>_Q1, <col>_Q1-Q2, ... (the first is the same sample, and file, as the quantile Q1).
+    # Quartiles keep these names; any other number of quantiles n adds 'of<n>' (dist_fil_Q1of6, ...), so
+    # runs with different n never share (or overwrite) a pair-count or monopole file
+    if len(split_vars) == 1 and split_vars[0]['mode'] in ('quantiles', 'cumulative_quantiles'):
         col = re.sub(r'[^\w]', '', split_vars[0]['col'])
-        descs = [f"{col}_Q{i + 1}" for i in range(n_split)]
-    elif len(split_vars) == 1 and split_vars[0]['mode'] == 'cumulative_quantiles':
-        col = re.sub(r'[^\w]', '', split_vars[0]['col'])
-        descs = [f"{col}_Q1" + (f"-Q{i + 1}" if i else '') for i in range(n_split)]
+        n_q = split_vars[0]['n_quantiles']
+        of_n = '' if n_q == 4 else f"of{n_q}"
+        if split_vars[0]['mode'] == 'quantiles':
+            descs = [f"{col}_Q{i + 1}{of_n}" for i in range(n_split)]
+        else:
+            descs = [f"{col}_Q1" + (f"-Q{i + 1}" if i else '') + of_n for i in range(n_split)]
     else:
         descs = [make_bin_desc_from_label(lab) for lab in labels[:n_split]]
     descs += [make_bin_desc_from_label(lab) for lab in labels[n_split:]]

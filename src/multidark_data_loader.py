@@ -17,7 +17,11 @@ def load_catalog(data_path, filament_path, mag_col='magstarsdssr', rename_mag='m
                  dist_col='dist_fil'):
     """Galaxy positions, velocities and magnitude, plus the distance to the nearest filament
     (same galaxies, same row order in both files)."""
-    df = pd.read_csv(data_path, usecols=['x', 'y', 'z', 'vx', 'vy', 'vz', mag_col])
+    # velocities are called vx, vy, vz in some exports of the mock and vel_x, vel_y, vel_z in others: read
+    # whichever the file has, as vel_x, vel_y, vel_z
+    vel = {'vx': 'vel_x', 'vy': 'vel_y', 'vz': 'vel_z'}
+    df = pd.read_csv(data_path, usecols=lambda c: c in ('x', 'y', 'z', mag_col, *vel, *vel.values()))
+    df.rename(columns=vel, inplace=True)
     df_fil = pd.read_csv(filament_path)
     if dist_col in df_fil.columns:
         df[dist_col] = df_fil[dist_col].values
