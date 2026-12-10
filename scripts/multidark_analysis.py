@@ -42,7 +42,7 @@ from multidark_plotter import (plot_magnitude_hist, plot_bin_data, plot_xi_s_mu,
 # CONFIGURATION
 # ---------------------------
 L = 1000.0                        # box side, h^-1 Mpc
-mag_max = -20.4                   # absolute-magnitude cut
+mag_max = float(os.environ.get('FILBAO_MAG', -20.4))   # absolute-magnitude cut (FILBAO_MAG overrides it, e.g. on sersic)
 
 # Correlation function binning
 min_sep_2d = 5.0
