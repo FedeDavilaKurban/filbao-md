@@ -39,7 +39,8 @@ archive/                Earlier code, not used by the pipeline (see archive/READ
 
 ## Running
 
-1. Put `to_mock.csv` and `mock_withfilament.csv` in `data/raw/`.
+1. Put the catalogue in `data/raw/` (file name: `CATALOGUE` in `src/multidark_data_loader.py`;
+   see `data/raw/README.md`).
 2. Run `python scripts/multidark_analysis.py` once per split (edit `split_vars` at the top):
    * `dist_fil` only, with `dilution_controls = 'all'`: Full, Filament, Non-filament and the
      two dilution controls;

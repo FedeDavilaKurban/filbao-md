@@ -21,3 +21,6 @@ old layout (`../data`, `../plots`), so they may need editing before they run aga
 - Unused template caches: `template_ringfree.npz`, `templates_gauss_z0.00.npz`,
   `templates_hamann_old_z0.00.npz`, `templates_hamman.npz`
 - `output_s_space_0_factor_1/`: old pair-count output
+- `desilike_fits_section7_differences.ipynb`: section 7 of `notebooks/exploratory/desilike_fits.ipynb`, removed
+  2026-12-09 (joint-fit differences Δα, ΔΣ, Δw between pairs of samples; their significance needed a Gaussian
+  likelihood in Σ and w). Needs the variables of `desilike_fits` up to section 6 to run.

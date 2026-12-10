@@ -1,35 +1,52 @@
 """
 Galaxy catalogue and subsamples for the FilBAO box analysis.
 
-    load_catalog          read the MultiDark mock and attach the filament distance
+    CATALOGUE             the catalogue file every script and notebook reads (change it here only)
+    load_catalog          read it: positions, absolute r magnitude, distance to the nearest filament
     select_sample         absolute-magnitude cut
     compute_knn_distance  distance to the k-th neighbour (for rho_k, the local density)
     quantile_edges        boundaries of n equal-number bins (quartiles for n = 4)
     split_by_variable     subsamples in one variable, or the 2D (cartesian) product of two
 """
+import os
 import re
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-def load_catalog(data_path, filament_path, mag_col='magstarsdssr', rename_mag='mag_abs_r',
-                 dist_col='dist_fil'):
-    """Galaxy positions, velocities and magnitude, plus the distance to the nearest filament
-    (same galaxies, same row order in both files)."""
-    # velocities are called vx, vy, vz in some exports of the mock and vel_x, vel_y, vel_z in others: read
-    # whichever the file has, as vel_x, vel_y, vel_z
-    vel = {'vx': 'vel_x', 'vy': 'vel_y', 'vz': 'vel_z'}
-    df = pd.read_csv(data_path, usecols=lambda c: c in ('x', 'y', 'z', mag_col, *vel, *vel.values()))
-    df.rename(columns=vel, inplace=True)
-    df_fil = pd.read_csv(filament_path)
-    if dist_col in df_fil.columns:
-        df[dist_col] = df_fil[dist_col].values
-    elif 'dfil' in df_fil.columns:
-        df[dist_col] = df_fil['dfil'].values
-    else:
-        raise ValueError(f"No {dist_col} or dfil column found in filament file")
-    df.rename(columns={mag_col: rename_mag}, inplace=True)
+# The galaxy catalogue (MultiDark box, L = 1000 h^-1 Mpc): one file with, per galaxy,
+#   x, y, z     position [h^-1 Mpc]
+#   mag_r       absolute r magnitude          -> read as mag_abs_r
+#   mag_g       absolute g magnitude          (not read)
+#   ifil        index of the nearest filament (not read)
+#   dfil        distance to that filament [h^-1 Mpc]   -> read as dist_fil
+#   long        length of that filament       (not read)
+# (2026-12-08; replaces the pair to_mock.csv + mock_withfilament.csv)
+CATALOGUE = os.path.join(REPO, 'data', 'raw', 'multidark_fil_2026-12-08.csv')
+
+# column in the file -> name in the pipeline (the names the splits, file names and plots use)
+CATALOGUE_COLUMNS = {'x': 'x', 'y': 'y', 'z': 'z', 'mag_r': 'mag_abs_r', 'dfil': 'dist_fil'}
+CATALOGUE_HEADER = ['x', 'y', 'z', 'mag_r', 'mag_g', 'ifil', 'dfil', 'long']   # column order, if the file has no header
+
+
+def load_catalog(path=CATALOGUE):
+    """Positions (x, y, z), absolute r magnitude (mag_abs_r) and distance to the nearest filament
+    (dist_fil) of every galaxy in the catalogue file."""
+    header = pd.read_csv(path, nrows=0).columns.str.strip().tolist()
+    if 'x' in header:                                   # file with a header line
+        missing = [c for c in CATALOGUE_COLUMNS if c not in header]
+        if missing:
+            raise ValueError(f"{path}: columns {missing} not found; the file has {header}")
+        df = pd.read_csv(path, usecols=lambda c: c.strip() in CATALOGUE_COLUMNS)
+        df.columns = df.columns.str.strip()
+    else:                                               # no header: columns in the order of CATALOGUE_HEADER
+        if len(header) != len(CATALOGUE_HEADER):
+            raise ValueError(f"{path}: no header and {len(header)} columns, expected {CATALOGUE_HEADER}")
+        df = pd.read_csv(path, header=None, names=CATALOGUE_HEADER, usecols=list(CATALOGUE_COLUMNS))
+    df = df.rename(columns=CATALOGUE_COLUMNS)[list(CATALOGUE_COLUMNS.values())]
+    print(f"catalogue {os.path.relpath(path, REPO)}: {len(df)} galaxies")
     return df
 
 

@@ -1,7 +1,8 @@
 """
 FilBAO, plan steps 1-2: make the subsamples and measure xi_0(s) and P(k) for each.
 
-    1. Load the MultiDark mock, apply the magnitude cut, compute the local density rho_k if needed.
+    1. Load the MultiDark catalogue (CATALOGUE in src/multidark_data_loader.py), apply the magnitude
+       cut, compute the local density rho_k if needed.
     2. Subsamples: split by `split_vars` (one or two variables), plus random dilutions of the
        full sample with the same number of galaxies as a bin (number-density controls).
     3. For the full sample and every subsample: DD(s, mu) -> xi(s, mu) -> monopole xi_0(s),
@@ -49,7 +50,7 @@ max_sep_2d = 200.0
 bin_size_2d = 5.0
 
 # Pair counts are reused if their file exists; set True to recompute them
-force_recompute_full = False
+force_recompute_full = True
 force_recompute_bin = True
 
 # Local density: rho_k = k / (4/3 pi r_k^3), r_k = distance to the k-th nearest neighbour, in the
@@ -67,7 +68,7 @@ split_vars = [
     {
         'col': 'dist_fil',
         'mode': 'quantiles',
-        'n_quantiles': 3
+        'n_quantiles': 4
     },
 ]
 # Earlier runs, for reference:
@@ -92,7 +93,7 @@ dilution_seed = 20261016
 # plots (the notebook fits them with the control's covariance: same N, same parent sample).  The
 # files depend only on N and the seed, so a later run with the same N reuses them.   0: none.
 # For a run that only adds the ensemble, compute_spectra = False and make_plots = False save time.
-n_dilution_ensemble = 0
+n_dilution_ensemble = 50
 
 # Cluster runs (scripts/run_dilution_ensemble.sbatch, a SLURM job array): each task computes only the
 # ensemble members FILBAO_ENS_FIRST..FILBAO_ENS_LAST (member j has seed dilution_seed +
@@ -120,7 +121,6 @@ plot_errors = True                # error bands on xi_0 and xi(s): the covarianc
 # ---------------------------
 # PATHS
 # ---------------------------
-RAW_DIR = os.path.join(REPO, 'data', 'raw')
 PROC_DIR = os.path.join(REPO, 'data', 'processed')
 paircounts_dir = os.path.join(PROC_DIR, 'pair_counts', 'box')
 monopoles_dir = os.path.join(PROC_DIR, 'monopoles', 'box')
@@ -319,8 +319,7 @@ def main():
         os.makedirs(d, exist_ok=True)
 
     # 1. Catalogue
-    cat_full = load_catalog(os.path.join(RAW_DIR, 'to_mock.csv'),
-                            os.path.join(RAW_DIR, 'mock_withfilament.csv'))
+    cat_full = load_catalog()                    # the file set by CATALOGUE in src/multidark_data_loader.py
     cat = select_sample(cat_full, mag_max)
     print(f"Selected {len(cat)} galaxies.")
     # local density log_rho_<k> for any split that uses it (k read from the column name)
