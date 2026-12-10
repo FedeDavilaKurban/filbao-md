@@ -44,3 +44,4 @@ figures/diagnostics/
 # Plots from before the reorganisation (October 2026)
 figures/old/
 figures
+data/processed_oldcat/
