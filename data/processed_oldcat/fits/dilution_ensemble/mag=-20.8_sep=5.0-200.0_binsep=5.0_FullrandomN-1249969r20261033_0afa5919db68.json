@@ -1,0 +1,49 @@
+{
+ "monopole_file": "mag=-20.8_sep=5.0-200.0_binsep=5.0_FullrandomN-1249969r20261033.npz",
+ "seed": 20261033,
+ "n_gal": 1249969,
+ "covariance_of": "FullrandomN-1249969r20261016",
+ "spectra_file": "pk_XISMU_box_mag-20.8_dist_fil_cumQ4.npz",
+ "settings": {
+  "fit_range": [
+   50.0,
+   150.0
+  ],
+  "binsep": 5.0,
+  "Sigma_th": 7.779184044823193,
+  "Sigma_prior_sd": 3.0,
+  "Sigma_free": [
+   0.0,
+   16.0
+  ],
+  "peak_mu_range": [
+   85.0,
+   125.0
+  ],
+  "peak_w_range": [
+   2.0,
+   25.0
+  ],
+  "peak_step": 0.5,
+  "cosmology": {
+   "As": 2.1186e-09,
+   "H0": 67.77,
+   "mnu": 0.0,
+   "ns": 0.96,
+   "ombh2": 0.02214,
+   "omch2": 0.118911
+  },
+  "desilike": "0.0.1"
+ },
+ "results": {
+  "alpha": 0.9864169675742404,
+  "s_alpha": 0.019623858402526118,
+  "Sigma": 5.354228661713189,
+  "det": 14.747412315139233,
+  "alpha_S": 0.9847360514380769,
+  "dchi2_th": 0.36231601946777836,
+  "dchi2_0": 0.839756030031344,
+  "mu": 104.06228585032224,
+  "w": 10.763901685466479
+ }
+}
