@@ -50,7 +50,7 @@ max_sep_2d = 200.0
 bin_size_2d = 5.0
 
 # Pair counts are reused if their file exists; set True to recompute them
-force_recompute_full = True
+force_recompute_full = False
 force_recompute_bin = True
 
 # Local density: rho_k = k / (4/3 pi r_k^3), r_k = distance to the k-th nearest neighbour, in the
@@ -66,7 +66,7 @@ rho_col = f'log_rho_{knn_k}'
 #   for the density run, replace 'dist_fil' by rho_col
 split_vars = [
     {
-        'col': 'dist_fil',
+        'col': rho_col,
         'mode': 'quantiles',
         'n_quantiles': 4
     },
@@ -93,7 +93,7 @@ dilution_seed = 20261016
 # plots (the notebook fits them with the control's covariance: same N, same parent sample).  The
 # files depend only on N and the seed, so a later run with the same N reuses them.   0: none.
 # For a run that only adds the ensemble, compute_spectra = False and make_plots = False save time.
-n_dilution_ensemble = 50
+n_dilution_ensemble = 0
 
 # Cluster runs (scripts/run_dilution_ensemble.sbatch, a SLURM job array): each task computes only the
 # ensemble members FILBAO_ENS_FIRST..FILBAO_ENS_LAST (member j has seed dilution_seed +
