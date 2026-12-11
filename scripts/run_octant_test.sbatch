@@ -11,8 +11,12 @@
 # data/raw/MD5SUMS.txt on the laptop, copied below): the saved pair counts are matched by file name only,
 # so counts made from another catalogue would be reused without warning.
 #
-# Needs: a conda env on clemente with desilike, Corrfunc (built with gcc/14.3.0, see
-# run_dilution_ensemble.sbatch: a pip wheel ran on one thread), jupyter/nbconvert and ipykernel; the
+# Needs: the conda env desilike_cl on clemente: desilike, Corrfunc (built with gcc/14.3.0, see
+# run_dilution_ensemble.sbatch: a pip wheel ran on one thread), jupyter/nbconvert and ipykernel, and mpi4py
+# built from source against clemente's openmpi module (gcc/14.3.0 + openmpi 4.1.8, no InfiniBand), with
+# conda's openmpi/ucx/ucc/libfabric/rdma-core removed: conda's MPI stack (env 'desilike') very likely brought down
+# sersic and clemente when desilike started MPI (2026-12-10). So never run this with the env 'desilike'; the
+# full-box files of the run (data/processed/pk/box/pk_XISMU_box_mag<MAG>_dist_fil_Q4.npz and the box
 # full-box files of the run (data/processed/pk/box/pk_XISMU_box_mag<MAG>_dist_fil_Q4.npz and the box
 # monopoles), made by scripts/multidark_analysis.py on clemente.
 #
@@ -20,6 +24,9 @@
 #   mkdir -p logs
 #   sbatch scripts/run_octant_test.sbatch
 #   squeue -u $USER ;  tail -f logs/octant_<job>.out
+# The cut and threads can be set from the environment (sbatch passes it on):
+#   FILBAO_MAG=-20.1 sbatch scripts/run_octant_test.sbatch
+# Not on sersic: it has no openmpi module, so desilike_cl's mpi4py has no MPI there (module load stops the run).
 # The laptop side (copying inputs here and results back): scripts/octant_test_clemente.sh
 # =====================================================================================================
 #SBATCH --job-name=filbao-oct
@@ -33,17 +40,18 @@
 # (no --mem: the nodes report 1 MB to SLURM, so any memory request is refused; each has 128 GB)
 
 # ---------------- settings ---------------------------------------------------------------------------
-MAG=-20.4                             # magnitude cut (sets `mag` in the run copy of the notebook)
-THREADS=44                            # Corrfunc threads (sets `nthreads`; cores - 4, as multidark_correlation)
-CONDA_ENV=desilike                    # env on clemente with desilike + Corrfunc + nbconvert: CHECK THE NAME
+MAG=${FILBAO_MAG:--20.4}              # magnitude cut (sets `mag` in the run copy of the notebook; FILBAO_MAG overrides)
+THREADS=${FILBAO_THREADS:-44}         # Corrfunc threads (sets `nthreads`; cores - 4, as multidark_correlation; FILBAO_THREADS overrides)
+CONDA_ENV=desilike_cl                 # env on clemente with desilike + Corrfunc + nbconvert, mpi4py on the openmpi module
 GCC_MODULE=gcc/14.3.0                 # the compiler Corrfunc was built with (its OpenMP runtime is needed)
-CODES_DIR=$SLURM_SUBMIT_DIR           # the codes/ folder (submit from there)
+MPI_MODULE=openmpi                    # clemente's Open MPI 4.1.8 (under gcc/14.3.0), the one mpi4py in desilike_cl was built against
+CODES_DIR=${SLURM_SUBMIT_DIR:-$PWD}   # the codes/ folder (submit, or run with bash, from there)
 # -----------------------------------------------------------------------------------------------------
 
 set -eo pipefail                      # no -u: /etc/profile and conda activate use unset variables
 
 source /etc/profile
-module load "$GCC_MODULE"
+module load "$GCC_MODULE" "$MPI_MODULE"
 source ~/miniconda3/etc/profile.d/conda.sh
 conda activate "$CONDA_ENV"
 
@@ -52,15 +60,14 @@ export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 export MPLBACKEND=Agg
 
 cd "$CODES_DIR"
-echo "job $SLURM_JOB_ID on $(hostname): $SLURM_CPUS_PER_TASK cores, mag $MAG, $THREADS Corrfunc threads, start $(date)"
+echo "job ${SLURM_JOB_ID:-(no SLURM)} on $(hostname): $SLURM_CPUS_PER_TASK cores, mag $MAG, $THREADS Corrfunc threads, start $(date)"
 
 # 1. the catalogue must be the laptop's (data/raw/MD5SUMS.txt there)
 if ! (cd data/raw && md5sum -c - <<'SUMS'
-5ba09009b16293649e5863e8433d2f3c  to_mock.csv
-cc56d031cc5a0c44fbd973fd582c43d4  mock_withfilament.csv
+1c39dfc9ed61c3caca9bcb1fbd6c128b  multidark_fil_2026-12-08.csv
 SUMS
 ); then
-    echo "STOP: data/raw on clemente is not the laptop's catalogue (old d_fil); the saved pair counts would not match"
+    echo "STOP: data/raw here is not the laptop's catalogue (multidark_fil_2026-12-08.csv); the saved pair counts would not match"
     exit 1
 fi
 

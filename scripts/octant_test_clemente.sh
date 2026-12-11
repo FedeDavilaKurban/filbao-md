@@ -15,7 +15,7 @@ set -euo pipefail
 # ---------------- settings ---------------------------------------------------------------------------
 CLEMENTE="fdavilakurban@clemente"                  # how you ssh to clemente, e.g. user@host or the alias in ~/.ssh/config: FILL IN
 REMOTE="/home/fdavilakurban/Proyectos/filbao/multidark/codes"                    # the codes/ folder on clemente (absolute path): FILL IN
-MAG=-20.4                    # magnitude cut of the run (as MAG in run_octant_test.sbatch)
+MAG=${FILBAO_MAG:--20.4}     # magnitude cut of the run (as MAG in run_octant_test.sbatch; FILBAO_MAG overrides)
 # -----------------------------------------------------------------------------------------------------
 
 [[ -n "$CLEMENTE" && -n "$REMOTE" ]] || { echo "set CLEMENTE and REMOTE at the top of $0"; exit 1; }
