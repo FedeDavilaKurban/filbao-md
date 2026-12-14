@@ -7,6 +7,8 @@ Galaxy catalogue and subsamples for the FilBAO box analysis.
     compute_knn_distance  distance to the k-th neighbour (for rho_k, the local density)
     quantile_edges        boundaries of n equal-number bins (quartiles for n = 4)
     split_by_variable     subsamples in one variable, or the 2D (cartesian) product of two
+    galaxy_weights        a weight per galaxy from one variable (weighted runs, exploratory)
+    effective_number      N_eff = (sum w)^2 / sum w^2 of a weighted sample
 """
 import os
 import re
@@ -131,6 +133,26 @@ def _get_1d_bins(values, col, mode, custom_intervals=None, percentile_intervals=
     else:
         raise ValueError(f"Unknown binning mode: {mode}")
     return masks, labels
+
+
+def galaxy_weights(values, scheme='rank'):
+    """
+    Weight of each galaxy from one variable x (e.g. dist_fil), for a weighted run.
+      'rank' : w = 1 - F(x), with F the cumulative fraction of x in this sample: the galaxy with the r-th smallest
+               x (r = 1 ... N, ties averaged) has F = (r - 1/2) / N, so w runs from ~1 (smallest x) to ~0 (largest),
+               uniformly: mean 1/2, and N_eff = 3N/4.  No free parameter; a continuous version of a quantile split.
+    """
+    from scipy.stats import rankdata
+    values = np.asarray(values, float)
+    if scheme == 'rank':
+        return 1.0 - (rankdata(values) - 0.5) / len(values)
+    raise ValueError(f"Unknown weight scheme: {scheme}")
+
+
+def effective_number(w):
+    """N_eff = (sum w)^2 / sum w^2: the number of unweighted galaxies with the same shot noise (N if all w are equal)."""
+    w = np.asarray(w, float)
+    return w.sum()**2 / np.sum(w**2)
 
 
 def split_by_variable(cat, var_config):
