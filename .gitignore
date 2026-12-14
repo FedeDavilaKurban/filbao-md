@@ -46,3 +46,4 @@ figures/old/
 figures
 data/processed_oldcat/
 Claude outputs/
+notebooks/exploratory/octant_test_mag*.ipynb
