@@ -28,6 +28,9 @@ archive/bao_fitting_gaussian_v3.ipynb.
 """
 import os
 import numpy as np
+# np.trapz was renamed np.trapezoid in NumPy 2.0 (the same function); the env desilike_cl on clemente has
+# NumPy 1.26 (kept: Corrfunc and camb there are built against it), so use whichever this NumPy has
+_trapezoid = getattr(np, 'trapezoid', None) or np.trapz
 import matplotlib.pyplot as plt
 from scipy import stats
 from scipy.interpolate import CubicSpline
@@ -232,7 +235,7 @@ def sigma_nl_theory(lin):
     """
     kh, P, rd = lin['kh'], lin['pk'], lin['rd']
     j0 = np.sinc(kh * rd / np.pi)
-    S = np.sqrt((2.0 / 3.0) * np.trapezoid(P * (1 - j0), kh) / (2 * np.pi**2))
+    S = np.sqrt((2.0 / 3.0) * _trapezoid(P * (1 - j0), kh) / (2 * np.pi**2))
     return dict(Sigma=S, Sigma_mono=S, rd=rd, f=lin['f'], z=lin['z'])
 
 
@@ -520,9 +523,9 @@ def _summ_1d(x, p):
     """mean, std and 16/50/84 percentiles of a gridded 1D posterior."""
     if len(x) == 1:
         return dict(mean=x[0], std=0.0, q=(x[0], x[0], x[0]))
-    p = p / np.trapezoid(p, x)
-    mean = np.trapezoid(x * p, x)
-    std = np.sqrt(np.trapezoid((x - mean)**2 * p, x))
+    p = p / _trapezoid(p, x)
+    mean = _trapezoid(x * p, x)
+    std = np.sqrt(_trapezoid((x - mean)**2 * p, x))
     cdf = np.concatenate([[0], np.cumsum(0.5 * (p[1:] + p[:-1]) * np.diff(x))])
     q = np.interp([0.1587, 0.5, 0.8413], cdf / cdf[-1], x)
     return dict(mean=mean, std=std, q=tuple(q))
@@ -564,8 +567,8 @@ def fit_bao(s, xi, cov_full, T, fit_range=(50, 150), Sigma_prior=('gauss', 'theo
     # marginal posterior
     m2 = chi2 + ldF + pri[None, :]
     post2d = np.exp(-0.5 * (m2 - m2.min()))
-    pa = np.trapezoid(post2d, Sg, axis=1) if len(Sg) > 1 else post2d[:, 0]
-    pS = np.trapezoid(post2d, ag, axis=0) if len(ag) > 1 else post2d[0, :]
+    pa = _trapezoid(post2d, Sg, axis=1) if len(Sg) > 1 else post2d[:, 0]
+    pS = _trapezoid(post2d, ag, axis=0) if len(ag) > 1 else post2d[0, :]
     ma, mS = _summ_1d(ag, pa), _summ_1d(Sg, pS)
 
     # no-wiggle model (BAO detection)
@@ -642,11 +645,11 @@ def fit_many(D, fit, alpha_step=0.002, Sigma_step=0.5, chunk=150):
         pa, pS = chi2.min(1), chi2.min(0)
         for j, mi in enumerate(range(sl.start, sl.stop)):
             if len(ag) > 1:
-                ma = _summ_1d(ag, np.trapezoid(post[..., j], Sg, axis=1) if len(Sg) > 1 else post[:, 0, j])
+                ma = _summ_1d(ag, _trapezoid(post[..., j], Sg, axis=1) if len(Sg) > 1 else post[:, 0, j])
                 out['a_mean'][mi], out['a_std'][mi] = ma['mean'], ma['std']
                 out['a_q16'][mi], out['a_q84'][mi] = ma['q'][0], ma['q'][2]
             if len(Sg) > 1:
-                mS = _summ_1d(Sg, np.trapezoid(post[..., j], ag, axis=0) if len(ag) > 1 else post[0, :, j])
+                mS = _summ_1d(Sg, _trapezoid(post[..., j], ag, axis=0) if len(ag) > 1 else post[0, :, j])
                 out['S_mean'][mi], out['S_std'][mi] = mS['mean'], mS['std']
                 out['S_q16'][mi], out['S_q84'][mi] = mS['q'][0], mS['q'][2]
             a, lo, hi, _ = _interval(ag, pa[:, j])
