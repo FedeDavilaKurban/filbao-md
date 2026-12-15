@@ -6,7 +6,7 @@ Galaxy catalogue and subsamples for the FilBAO box analysis.
     select_sample         absolute-magnitude cut
     compute_knn_distance  distance to the k-th neighbour (for rho_k, the local density)
     quantile_edges        boundaries of n equal-number bins (quartiles for n = 4)
-    split_by_variable     subsamples in one variable, or the 2D (cartesian) product of two
+    split_by_variable     subsamples in one variable, or the 2D (cartesian) product of two (or chosen cells of it)
     galaxy_weights        a weight per galaxy from one variable (weighted runs, exploratory)
     effective_number      N_eff = (sum w)^2 / sum w^2 of a weighted sample
 """
@@ -135,17 +135,20 @@ def _get_1d_bins(values, col, mode, custom_intervals=None, percentile_intervals=
     return masks, labels
 
 
-def galaxy_weights(values, scheme='rank'):
+def galaxy_weights(values, scheme='rank', p=1.0):
     """
     Weight of each galaxy from one variable x (e.g. dist_fil), for a weighted run.
-      'rank' : w = 1 - F(x), with F the cumulative fraction of x in this sample: the galaxy with the r-th smallest
-               x (r = 1 ... N, ties averaged) has F = (r - 1/2) / N, so w runs from ~1 (smallest x) to ~0 (largest),
-               uniformly: mean 1/2, and N_eff = 3N/4.  No free parameter; a continuous version of a quantile split.
+      'rank' : w = u^p, with u = 1 - F(x) and F the cumulative fraction of x in this sample: the galaxy with the r-th
+               smallest x (r = 1 ... N, ties averaged) has F = (r - 1/2) / N, so u runs uniformly from ~1 (smallest x)
+               to ~0 (largest).  p = 0: all weights 1 (Full); p = 1: w = u (mean 1/2, N_eff = 3N/4); larger p puts the
+               weight on the smallest x: N_eff / N = (2p + 1) / (p + 1)^2 and the lowest quartile of x holds a fraction
+               1 - 0.75^(p + 1) of the total weight (p = 1, 3, 7: N_eff / N = 0.75, 0.44, 0.23; 0.44, 0.68, 0.90).
+               A continuous version of a quantile split; the top-hat on the lowest quartile is its p -> infinity side.
     """
     from scipy.stats import rankdata
     values = np.asarray(values, float)
     if scheme == 'rank':
-        return 1.0 - (rankdata(values) - 0.5) / len(values)
+        return (1.0 - (rankdata(values) - 0.5) / len(values))**p
     raise ValueError(f"Unknown weight scheme: {scheme}")
 
 
@@ -155,7 +158,7 @@ def effective_number(w):
     return w.sum()**2 / np.sum(w**2)
 
 
-def split_by_variable(cat, var_config):
+def split_by_variable(cat, var_config, cells=None):
     """
     Subsamples of `cat`.
     var_config: one dict, or a list of one or two dicts, each with
@@ -163,6 +166,10 @@ def split_by_variable(cat, var_config):
         'cumulative_quantiles'),
         and 'custom_intervals', 'percentile_intervals' or 'n_quantiles'.
     Two dicts give the cartesian product (e.g. filament x density); empty cells are skipped.
+    Each variable's bins are those of the whole of `cat` (for quantiles: the quantile edges of `cat`).
+    cells: two variables only.  [(i, j), ...], bin i of the first variable and bin j of the second, counted
+        from 1 (Q1 = 1): only these cells are returned, in this order; an empty one is an error.
+        None: every non-empty cell, row by row.
     Returns (bins, labels): list of DataFrames and their plot labels.
     """
     if isinstance(var_config, dict):
@@ -175,15 +182,22 @@ def split_by_variable(cat, var_config):
                for c in var_config]
 
     if len(var_config) == 1:
+        if cells is not None:
+            raise ValueError("cells needs two variables")
         masks, labels = per_var[0]
         return [cat.loc[m].copy() for m in masks], list(labels)
 
     (masks0, labels0), (masks1, labels1) = per_var
+    pairs = (list(cells) if cells is not None else
+             [(i + 1, j + 1) for i in range(len(masks0)) for j in range(len(masks1))])
     bins, labels = [], []
-    for m0, l0 in zip(masks0, labels0):
-        for m1, l1 in zip(masks1, labels1):
-            mask = m0 & m1
-            if np.any(mask):
-                bins.append(cat.loc[mask].copy())
-                labels.append(f"{l0}, {l1}")
+    for i, j in pairs:
+        if not (1 <= i <= len(masks0) and 1 <= j <= len(masks1)):
+            raise ValueError(f"cell {(i, j)}: the bins run from 1 to {len(masks0)} and 1 to {len(masks1)}")
+        mask = masks0[i - 1] & masks1[j - 1]
+        if np.any(mask):
+            bins.append(cat.loc[mask].copy())
+            labels.append(f"{labels0[i - 1]}, {labels1[j - 1]}")
+        elif cells is not None:
+            raise ValueError(f"cell {(i, j)} is empty")
     return bins, labels

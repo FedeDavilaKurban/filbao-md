@@ -11,16 +11,19 @@ FilBAO, plan steps 1-2: make the subsamples and measure xi_0(s) and P(k) for eac
        (folded at high k), used by src/bao_fitting.py for the covariance of the fit; the
        error bands of the plots use that same covariance.
        Optional dilution ensemble (n_dilution_ensemble): more random dilutions, monopole only.
-    5. Optional diagnostic plots (make_plots), in figures/diagnostics/<run name>/.
+    5. Optional diagnostic plots (make_plots), in figures/diagnostics/<run name>/; the 1D xi(s) check
+       of the monopoles only with xi_s_check.
 
-Weighted run (exploratory test, weight_run below): instead of a split, two samples, Full and Full with every
-galaxy weighted by its distance to the nearest filament, w = 1 - F(d_fil); xi_0 and P(k) of the weighted
-field (src/multidark_correlation.py, src/multidark_power.py).  Fitted by desilike_fits.ipynb in its 'weights'
-mode.
+Weighted run (exploratory test, weight_run below): instead of a split, Full and Full with every galaxy weighted
+by its closeness to the nearest filament, w = [1 - F(d_fil)]^p, one weighted sample per p (e.g. p = 1, 3, 7);
+xi_0 and P(k) of the weighted fields (src/multidark_correlation.py, src/multidark_power.py).  Fitted by
+desilike_fits.ipynb in its 'weights' mode.
 
 One run per split.  Current plan: two 1D runs, quartiles Q1-Q4 of dist_fil, then quartiles of
-log_rho_k (k = knn_k), each with Full and one random dilution of Full to N/4.  The run name ends in
-the split (e.g. ..._dist_fil_Q4), so runs never overwrite each other's files.
+log_rho_k (k = knn_k), each with Full and one random dilution of Full to N/4; then a cells run
+(split_cells below): chosen cells of the quartiles of dist_fil x the quartiles of log_rho_k, each
+cell with the random dilution of Full to its own N.  The run name ends in the split (e.g.
+..._dist_fil_Q4), so runs never overwrite each other's files.
 
 Run:  python scripts/multidark_analysis.py   (from any folder)
 """
@@ -47,10 +50,10 @@ from multidark_plotter import (plot_magnitude_hist, plot_bin_data, plot_xi_s_mu,
 # CONFIGURATION
 # ---------------------------
 L = 1000.0                        # box side, h^-1 Mpc
-mag_max = float(os.environ.get('FILBAO_MAG', -20.4))   # absolute-magnitude cut (FILBAO_MAG overrides it, e.g. on sersic)
+mag_max = float(os.environ.get('FILBAO_MAG', -20.1))   # absolute-magnitude cut (FILBAO_MAG overrides it, e.g. on sersic)
 
 # Correlation function binning
-min_sep_2d = 5.0
+min_sep_2d = 2.5
 max_sep_2d = 200.0
 bin_size_2d = 5.0
 
@@ -71,22 +74,41 @@ rho_col = f'log_rho_{knn_k}'
 #   for the density run, replace 'dist_fil' by rho_col
 split_vars = [
     {
+        'col': 'dist_fil',
+        'mode': 'quantiles',
+        'n_quantiles': 2
+    },
+    {
         'col': rho_col,
         'mode': 'quantiles',
-        'n_quantiles': 4
+        'n_quantiles': 2
     },
 ]
+# Cells of a two-variable quantile split (cells run, 2026-12-14).  None: no cells (a 1D run, or every cell of a 2D
+# product).  A list [(i, j), ...]: only these cells are made, in this order, i = quantile of the first variable in
+# split_vars and j = quantile of the second, counted from 1 (Q1 = smallest values).  Each variable is cut at the
+# quantiles of the whole sample (global edges, the same as in its 1D run at this magnitude cut), so a cell is the
+# intersection of two quartiles of the 1D runs.  File names <col1>_Q<i>_<col2>_Q<j> (e.g. dist_fil_Q1_log_rho_10_Q4);
+# run name ..._<col1>_Q<n>_<col2>_Q<n>_cells<i><j>-<i><j>-...  Needs two 'quantiles' variables and
+# dilution_controls = 'all' (the cells have different N, so each gets the dilution of Full with its own N).
+#   (1, 1) filament galaxies at low density      (1, 4) filament galaxies at high density
+#   (4, 1) non-filament galaxies at low density  (4, 4) non-filament galaxies at high density
+split_cells = [(1, 1), (1, 2), (2, 1), (2, 2)]
 # Earlier runs, for reference:
+#   quartiles of one variable: split_vars = [{'col': 'dist_fil' (or rho_col), 'mode': 'quantiles', 'n_quantiles': 4}],
+#                              split_cells = None, dilution_controls = [0]
 #   Fil / NonFil:            {'col': 'dist_fil', 'mode': 'custom_intervals', 'custom_intervals': [(0, 3), (10, 100)]}
 #   x dense / underdense:    add {'col': rho_col, 'mode': 'percentile_intervals', 'percentile_intervals': [(0, 84), (84, 100)]}
 
-# Weighted run (exploratory test, 2026-12-14).  None: the split run above.  A dict {'col', 'scheme'}: the run
-# has two samples instead, Full and Full with each galaxy weighted by w(col) (galaxy_weights in
-# src/multidark_data_loader.py; 'rank': w = 1 - F(col), F = cumulative fraction of col in Full, so w ~ 1 for
-# the galaxies closest to a filament and ~ 0 for the farthest).  split_vars, the dilution controls and the
-# dilution ensemble are then not used.  Run name ..._w<col>_<scheme> (e.g. ..._wdist_fil_rank): no file of a
-# split run is overwritten.  desilike_fits.ipynb fits it with split_name = 'w<col>_<scheme>'.
-weight_run = {'col': 'dist_fil', 'scheme': 'rank'}
+# Weighted run (exploratory test, 2026-12-14).  None: the split run above.  A dict {'col', 'scheme', 'p'}: the run
+# has instead Full and, for each p in the list 'p', Full with each galaxy weighted by w(col) (galaxy_weights in
+# src/multidark_data_loader.py; 'rank': w = [1 - F(col)]^p, F = cumulative fraction of col in Full, so w ~ 1 for the
+# galaxies closest to a filament and ~ 0 for the farthest; larger p, more weight on the closest).  split_vars,
+# split_cells, the dilution controls and the dilution ensemble are then not used.  Sample <bin_desc>
+# w<col>_<scheme>p<p> (e.g. wdist_fil_rankp3), run name ..._w<col>_<scheme>p<p1>-<p2>-... (e.g.
+# ..._wdist_fil_rankp1-3-7): no file of a split run is overwritten.  desilike_fits.ipynb fits it with
+# split_name = 'w<col>_<scheme>p<p1>-<p2>-...'.  (The first weighted run, 2026-12-14, had p = 1 only, named wdist_fil_rank.)
+weight_run = None                 # e.g. {'col': 'dist_fil', 'scheme': 'rank', 'p': [1, 3, 7]}
 
 # Random dilutions of the full sample (number-density controls)
 # For each bin chosen below, add a random subsample of the FULL sample with exactly the same
@@ -96,7 +118,8 @@ weight_run = {'col': 'dist_fil', 'scheme': 'rank'}
 # The seed is part of the file name, so changing it never reuses old pair counts.
 # Quantile bins all have N/n_quantiles galaxies (to within one), so one control serves them all: [0].
 # Cumulative quantiles have N/n, 2N/n, ...: 'all' (the N/n control is the same file as the quartile run's).
-dilution_controls = [0]
+# Cells (split_cells): 'all', one control per cell.
+dilution_controls = 'all'
 n_dilution_realisations = 1       # > 1: independent controls (seed, seed+1, ...)
 dilution_seed = 20261016
 
@@ -129,7 +152,10 @@ pk_kuse_frac = 0.6                # each fold level is used up to this fraction 
                                   # (384, 2, 0.6 -> measured to k = 2.9 h/Mpc)
 
 # Diagnostic plots
-make_plots = True                 # magnitude histogram, sample maps, xi(s, mu), xi_0, xi(s), ratio
+make_plots = True                 # magnitude histogram, sample maps, xi(s, mu), xi_0 (+ xi(s), ratio: xi_s_check)
+xi_s_check = False                # 1D xi(s) of every sample straight from DD(s), plotted with its ratio to xi_0 (a
+                                  # check of the monopole, needed by nothing else; a second set of pair counts per
+                                  # sample, as slow as the monopole's).  Only with make_plots
 plot_errors = True                # error bands on xi_0 and xi(s): the covariance of the BAO fit
                                   # (bao_fitting.gaussian_cov_pk), from the measured spectra
 
@@ -149,10 +175,27 @@ def split_tag(v):
                   'cumulative_quantiles': f"_cumQ{v['n_quantiles']}"}.get(v['mode'], '')
 
 
-split_cols = "".join(split_tag(v) for v in split_vars)      # e.g. dist_fil_Q4, log_rho_10_Q4
-if weight_run:                                              # e.g. wdist_fil_rank: also the weighted sample's <bin_desc>
+def quantile_desc(v, i):
+    """<bin_desc> part of quantile i (from 1) of split variable v: <col>_Q<i>, or <col>_Q<i>of<n> for n != 4."""
+    n_q = v['n_quantiles']
+    col = re.sub(r'[^\w]', '', v['col'])               # (outside the f-string: a backslash there needs Python >= 3.12)
+    return f"{col}_Q{i}" + ('' if n_q == 4 else f"of{n_q}")
+
+
+if split_cells and not weight_run:              # (a weighted run does not use split_vars or split_cells)
+    if (len(split_vars) != 2 or any(v['mode'] != 'quantiles' for v in split_vars)):
+        raise ValueError("split_cells needs two split_vars in mode 'quantiles'")
+    if dilution_controls != 'all':
+        raise ValueError("split_cells: set dilution_controls = 'all' (one dilution of Full per cell, at its own N)")
+    # e.g. dist_fil_Q4_log_rho_10_Q4_cells11-14-41-44
+    split_cols = ("_".join(split_tag(v) for v in split_vars) + "_cells"
+                  + "-".join(f"{i}{j}" for i, j in split_cells))
+else:
+    split_cols = "".join(split_tag(v) for v in split_vars)  # e.g. dist_fil_Q4, log_rho_10_Q4
+if weight_run:                                              # e.g. wdist_fil_rank, + p<p> per weighted sample
+    weight_ps = list(weight_run.get('p', [1]))
     weight_tag = 'w' + re.sub(r'[^\w]', '', weight_run['col']) + '_' + weight_run['scheme']
-    run_name = f"XISMU_box_mag{mag_max:.1f}_{weight_tag}"
+    run_name = f"XISMU_box_mag{mag_max:.1f}_{weight_tag}p" + '-'.join(f"{p:g}" for p in weight_ps)
 else:
     run_name = f"XISMU_box_mag{mag_max:.1f}_{split_cols}"
 plots_dir = os.path.join(REPO, 'figures', 'diagnostics', run_name)
@@ -186,15 +229,18 @@ def make_samples(cat):
     sample has a column 'weight' (the weight of each galaxy)."""
     if weight_run:
         col, scheme = weight_run['col'], weight_run['scheme']
-        w = galaxy_weights(cat[col].values, scheme)
-        lab = (f"Full weighted, $w = 1 - F({col_latex(col)})$" if scheme == 'rank'
-               else f"Full weighted by {col} ({scheme})")
-        print(f"Weights: {scheme} of {col}, w in [{w.min():.4f}, {w.max():.4f}], mean {w.mean():.4f};  "
-              f"N = {len(w)}, N_eff = (sum w)^2 / sum w^2 = {effective_number(w):.0f}")
-        return [('Full Sample', 'full', cat, force_recompute_full),
-                (lab, weight_tag, cat.assign(weight=w), force_recompute_bin)]
+        out = [('Full Sample', 'full', cat, force_recompute_full)]
+        for p in weight_ps:                          # one weighted sample per p
+            w = galaxy_weights(cat[col].values, scheme, p)
+            lab = (f"Full weighted, $w = [1 - F({col_latex(col)})]^{{{p:g}}}$" if scheme == 'rank'
+                   else f"Full weighted by {col} ({scheme}, p = {p:g})")
+            print(f"Weights: {scheme} of {col}, p = {p:g}: w in [{w.min():.4g}, {w.max():.4f}], mean {w.mean():.4f};  "
+                  f"N = {len(w)}, N_eff = (sum w)^2 / sum w^2 = {effective_number(w):.0f} "
+                  f"({effective_number(w) / len(w):.3f} N)")
+            out.append((lab, f"{weight_tag}p{p:g}", cat.assign(weight=w), force_recompute_bin))
+        return out
     if split_vars:
-        bins, labels = split_by_variable(cat, split_vars)
+        bins, labels = split_by_variable(cat, split_vars, cells=split_cells or None)
     else:
         bins, labels = [], []
     n_split = len(bins)                  # bins of the split; the dilutions are appended after them
@@ -220,8 +266,11 @@ def make_samples(cat):
     # (e.g. dist_fil_Q1), so the file names do not depend on the boundary values; for cumulative
     # quantiles <col>_Q1, <col>_Q1-Q2, ... (the first is the same sample, and file, as the quantile Q1).
     # Quartiles keep these names; any other number of quantiles n adds 'of<n>' (dist_fil_Q1of6, ...), so
-    # runs with different n never share (or overwrite) a pair-count or monopole file
-    if len(split_vars) == 1 and split_vars[0]['mode'] in ('quantiles', 'cumulative_quantiles'):
+    # runs with different n never share (or overwrite) a pair-count or monopole file.  Cells: <col1>_Q<i>_<col2>_Q<j>
+    # (e.g. dist_fil_Q1_log_rho_10_Q4), also without boundary values
+    if split_cells:
+        descs = [f"{quantile_desc(split_vars[0], i)}_{quantile_desc(split_vars[1], j)}" for i, j in split_cells]
+    elif len(split_vars) == 1 and split_vars[0]['mode'] in ('quantiles', 'cumulative_quantiles'):
         col = re.sub(r'[^\w]', '', split_vars[0]['col'])
         n_q = split_vars[0]['n_quantiles']
         of_n = '' if n_q == 4 else f"of{n_q}"
@@ -236,6 +285,12 @@ def make_samples(cat):
     samples = [('Full Sample', 'full', cat, force_recompute_full)]
     samples += [(lab, desc, g, force_recompute_bin) for g, lab, desc in zip(bins, labels, descs)]
     return samples
+
+
+def weight_p_of(desc):
+    """The p of a weighted sample from its <bin_desc> (..._<scheme>p<p>), nan for an unweighted one."""
+    m = re.search(r'p([0-9.]+)$', desc) if weight_run and desc != 'full' else None
+    return float(m.group(1)) if m else np.nan
 
 
 def gal_weights(gxs):
@@ -265,7 +320,8 @@ def measure_monopole(gxs, bin_desc, force):
 
     if force or not os.path.exists(mono_file):
         extra = {} if gal_weights(gxs) is None else dict(n_eff=n_eff_of(gxs), weight_col=weight_run['col'],
-                                                         weight_scheme=weight_run['scheme'])
+                                                         weight_scheme=weight_run['scheme'],
+                                                         weight_p=weight_p_of(bin_desc))
         np.savez(mono_file, s=s, xi0=xi0, n_gal=len(gxs), **extra)
         print(f"Saved monopole to {mono_file}")
     return dict(xi_smu=xi, s_bins=s_bins, mu_bins=mu_bins, s=s, xi0=xi0)
@@ -290,14 +346,25 @@ def make_diagnostic_plots(cat_full, samples, results, pk_file, pk_labels):
         plot_bin_data(gxs, lab, plots_dir, filename=f"bin_{desc}_data_randoms.png",
                       subsample_cols=subsample_cols)
 
-    # 1D xi(s), computed directly from DD(s) (checks the monopole: ratio should be 1)
+    # 1D xi(s), computed directly from DD(s) (checks the monopole: ratio should be 1); only with xi_s_check
     params = dict(mag_max=mag_max, min_sep=min_sep_2d, max_sep=max_sep_2d, bin_size=bin_size_2d)
     xi_s_list = []
-    for lab, desc, gxs, force in samples:
+    for lab, desc, gxs, force in (samples if xi_s_check else []):
         f = get_save_filename(desc, params, xis_dir, filetype='xi_s')
-        xi_s, s_c = compute_xi_s(gxs["x"].values, gxs["y"].values, gxs["z"].values,
-                                 min_sep_2d, max_sep_2d, bin_size_2d, boxsize=L,
-                                 paircounts_filename=f, force_recompute=force, weights=gal_weights(gxs))
+        try:
+            xi_s, s_c = compute_xi_s(gxs["x"].values, gxs["y"].values, gxs["z"].values,
+                                     min_sep_2d, max_sep_2d, bin_size_2d, boxsize=L,
+                                     paircounts_filename=f, force_recompute=force, weights=gal_weights(gxs))
+        except RuntimeError as e:
+            # Corrfunc's DD refused the weights on sersic (2026-12-14; its message is printed above this): only this
+            # check is lost, not the monopole or the spectra (saved before the plots)
+            if gal_weights(gxs) is None:
+                raise
+            print(f"WARNING: 1D xi(s) of {desc} failed in Corrfunc's DD ({e}): left out of the xi(s) and ratio plots")
+            e_s = np.linspace(min_sep_2d, max_sep_2d, int((max_sep_2d - min_sep_2d) / bin_size_2d) + 1)  # as compute_xi_s
+            s_c = 0.5 * (e_s[:-1] + e_s[1:])
+            xi_s_list.append((s_c, np.full(len(s_c), np.nan)))
+            continue
         np.savez(f, s=s_c, xi_s=xi_s)
         xi_s_list.append((s_c, xi_s))
 
@@ -348,9 +415,10 @@ def make_diagnostic_plots(cat_full, samples, results, pk_file, pk_labels):
     labels_list = [lab for lab, _, _, _ in samples]
     plot_monopoles_combined(monopoles_list, labels_list, plots_dir,
                             filename='xi0_combined.png', errors=errors)
-    plot_xi_s_combined(xi_s_list, labels_list, plots_dir,
-                       filename='xi_s_combined.png', errors=errors)
-    plot_monopole_to_xi_s_ratio(monopoles_list, xi_s_list, labels_list, plots_dir)
+    if xi_s_check:
+        plot_xi_s_combined(xi_s_list, labels_list, plots_dir,
+                           filename='xi_s_combined.png', errors=errors)
+        plot_monopole_to_xi_s_ratio(monopoles_list, xi_s_list, labels_list, plots_dir)
     print(f"Plots in {plots_dir}")
 
 
@@ -358,15 +426,16 @@ def make_diagnostic_plots(cat_full, samples, results, pk_file, pk_labels):
 # MAIN
 # ---------------------------
 def main():
-    for d in (paircounts_dir, monopoles_dir, spectra_dir) + ((xis_dir,) if make_plots else ()):
+    for d in (paircounts_dir, monopoles_dir, spectra_dir) + ((xis_dir,) if (make_plots and xi_s_check) else ()):
         os.makedirs(d, exist_ok=True)
 
     # 1. Catalogue
     cat_full = load_catalog()                    # the file set by CATALOGUE in src/multidark_data_loader.py
     cat = select_sample(cat_full, mag_max)
     print(f"Selected {len(cat)} galaxies.")
-    # local density log_rho_<k> for any split that uses it (k read from the column name)
-    for col in {v['col'] for v in split_vars} | ({weight_run['col']} if weight_run else set()):
+    # local density log_rho_<k> for any split that uses it (k read from the column name); a weighted run uses
+    # only its weight column (split_vars is not used there)
+    for col in ({weight_run['col']} if weight_run else {v['col'] for v in split_vars}):
         m = re.fullmatch(r'log_rho_(\d+)', col)
         if m and col not in cat.columns:
             k = int(m.group(1))
@@ -384,6 +453,16 @@ def main():
     q_col, q_edges, q_mode = '', np.array([]), ''
     if weight_run:                                   # a weighted run: no quantile edges, split_mode 'weights'
         q_col, q_mode = weight_run['col'], 'weights'
+    elif split_cells:                                # cells: both columns, one row of edges per column (global quantiles)
+        q_mode = 'cells'
+        q_col = np.array([v['col'] for v in split_vars])
+        q_edges = np.array([quantile_edges(cat[v['col']].values, v['n_quantiles']) for v in split_vars])
+        for c, e in zip(q_col, q_edges):
+            print(f"Quantile boundaries of {c} (whole sample): " + ", ".join(f"{x:.4g}" for x in e))
+        n_c = split_vars[0]['n_quantiles'] * split_vars[1]['n_quantiles']     # number of cells of the product
+        for (i, j), (_, desc, g, _) in zip(split_cells, samples[1:]):
+            print(f"  cell ({i}, {j}) {desc}: N = {len(g)} = {n_c * len(g) / len(cat):.3f} x N/{n_c} "
+                  f"(1 if the two variables were independent)")
     elif len(split_vars) == 1 and split_vars[0]['mode'] in ('quantiles', 'cumulative_quantiles'):
         q_mode = split_vars[0]['mode']
         q_col = split_vars[0]['col']
@@ -400,7 +479,9 @@ def main():
                               pk_labels, L, ng=pk_ngrid, n_fold=pk_n_fold, kuse_frac=pk_kuse_frac, save=None,
                               weights_list=[gal_weights(g) for _, _, g, _ in samples])
         np.savez(pk_file, **out, split_col=q_col, split_edges=q_edges, split_mode=q_mode,
-                 weight_scheme=weight_run['scheme'] if weight_run else '')
+                 split_cells=np.array(split_cells if (split_cells and not weight_run) else [], dtype=int),
+                 weight_scheme=weight_run['scheme'] if weight_run else '',
+                 weight_p=np.array([weight_p_of(d) for d in pk_labels]))     # p of each label (nan: unweighted)
         print(f"Saved spectra of {pk_labels} -> {pk_file}")
 
     # 4. Monopoles
