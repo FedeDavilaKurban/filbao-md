@@ -53,9 +53,9 @@ L = 1000.0                        # box side, h^-1 Mpc
 mag_max = float(os.environ.get('FILBAO_MAG', -20.1))   # absolute-magnitude cut (FILBAO_MAG overrides it, e.g. on sersic)
 
 # Correlation function binning
-min_sep_2d = 2.5
+min_sep_2d = 5.0
 max_sep_2d = 200.0
-bin_size_2d = 5.0
+bin_size_2d = float(os.environ.get('FILBAO_BINSEP', 2.5))   # bin width (FILBAO_BINSEP overrides it)
 
 # Pair counts are reused if their file exists; set True to recompute them
 force_recompute_full = False
@@ -120,6 +120,19 @@ weight_run = None                 # e.g. {'col': 'dist_fil', 'scheme': 'rank', '
 # Cumulative quantiles have N/n, 2N/n, ...: 'all' (the N/n control is the same file as the quartile run's).
 # Cells (split_cells): 'all', one control per cell.
 dilution_controls = 'all'
+# FILBAO_SPLIT = dfil, rho, cells or halves: one of the runs of the plan instead of the split set above, so that
+# several runs can be started one after another on sersic without editing this file.  Unset: the split above.
+#   dfil, rho : quartiles of dist_fil, of rho_col        cells, halves : the four extreme cells of the quartiles of
+#   dist_fil x rho_col, the four cells of their halves
+if os.environ.get('FILBAO_SPLIT'):
+    _q = lambda col, n: {'col': col, 'mode': 'quantiles', 'n_quantiles': n}
+    split_vars, split_cells, dilution_controls = {
+        'dfil': ([_q('dist_fil', 4)], None, [0]),
+        'rho': ([_q(rho_col, 4)], None, [0]),
+        'cells': ([_q('dist_fil', 4), _q(rho_col, 4)], [(1, 1), (1, 4), (4, 1), (4, 4)], 'all'),
+        'halves': ([_q('dist_fil', 2), _q(rho_col, 2)], [(1, 1), (1, 2), (2, 1), (2, 2)], 'all'),
+    }[os.environ['FILBAO_SPLIT']]
+    weight_run = None
 n_dilution_realisations = 1       # > 1: independent controls (seed, seed+1, ...)
 dilution_seed = 20261016
 
