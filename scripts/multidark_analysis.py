@@ -64,7 +64,7 @@ force_recompute_bin = True
 # Local density: rho_k = k / (4/3 pi r_k^3), r_k = distance to the k-th nearest neighbour, in the
 # column log_rho_<k> = log10 rho_k (computed below if a split uses it).  k = 10 as in the Baugh paper
 # we want to compare with.  Quantile splits depend only on k (not on the normalisation of rho_k).
-knn_k = 10
+knn_k = 100
 rho_col = f'log_rho_{knn_k}'
 
 # Split configuration (one or two variables; two -> all combinations)

@@ -62,8 +62,10 @@ def compute_knn_distance(points, k=3, boxsize=None):
     if boxsize is not None:
         points = points % boxsize
     tree = cKDTree(points, boxsize=boxsize)
-    dists, _ = tree.query(points, k=k + 1)        # the first neighbour is the point itself
-    return dists[:, k]
+    # the first neighbour is the point itself, so the k-th neighbour is number k + 1; asking for
+    # k=[k + 1] returns only that one (not all k + 1 per point: ~10 GB for 8e6 points at k = 80)
+    dists, _ = tree.query(points, k=[k + 1], workers=-1)
+    return dists[:, 0]
 
 
 # LaTeX names used in the labels (the labels also become the file names, see
